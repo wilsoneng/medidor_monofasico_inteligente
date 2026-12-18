@@ -29,8 +29,8 @@ const unsigned long TEMPO_ESTABILIZACAO = 8000;
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE);
 
 // ========== CALIBRACAO (escala 12 bits + LPF: pre-ajustado 4x do original, pendente calibracao em bancada) ==========
-#define V_CAL 537.2
-#define I_CAL 4.79
+#define V_CAL 551.0
+#define I_CAL 4.70
 #define PHASECAL -5.3
 
 EnergyMonitorESP32 emon1;
@@ -205,20 +205,53 @@ void loop() {
       q = 0.0;
     } else {
       // Passou o período de estabilização, assume os valores reais com proteção contra NaN
-      v = isfinite(emon1.Vrms) ? (float)emon1.Vrms : 0.0f;
-      i = isfinite(emon1.Irms) ? (float)emon1.Irms : 0.0f;
-      p = isfinite(emon1.realPower) ? (float)emon1.realPower : 0.0f;
-      s = isfinite(emon1.apparentPower) ? (float)emon1.apparentPower : 0.0f;
-      fp = isfinite(emon1.powerFactor) ? (float)emon1.powerFactor : 0.0f;
+      float vRaw = isfinite(emon1.Vrms) ? (float)emon1.Vrms : 0.0f;
+      float iRaw = isfinite(emon1.Irms) ? (float)emon1.Irms : 0.0f;
+      float pRaw = isfinite(emon1.realPower) ? (float)emon1.realPower : 0.0f;
+
+      // Suavização temporal (EMA) com reset rápido em degrau de carga (> 15%)
+      const float EMA_ALPHA = 0.30f;
+      static bool emaVInit = false;
+      static bool emaIInit = false;
+      static float vFilt = 0.0f, iFilt = 0.0f, pFilt = 0.0f;
 
       // Filtro de ruído mínimo: mantém V visível a vazio; zera V somente se < 80V ou sem AC
-      if (emon1.noAcSignal || v < 80.0f) {
+      if (emon1.noAcSignal || vRaw < 80.0f) {
+        emaVInit = false;
+        emaIInit = false;
         v = 0.0f; i = 0.0f; p = 0.0f; s = 0.0f; fp = 0.0f; q = 0.0f;
-      } else if (i < 0.05f) {
-        i = 0.0f; p = 0.0f; s = 0.0f; fp = 0.0f; q = 0.0f;
       } else {
-        float diffSq = (s * s) - (p * p);
-        q = (diffSq > 0.0f) ? sqrtf(diffSq) : 0.0f;
+        bool saltoV = !emaVInit || (fabsf(vRaw - vFilt) > (0.15f * vFilt));
+        if (saltoV) {
+          vFilt = vRaw;
+          emaVInit = true;
+        } else {
+          vFilt += EMA_ALPHA * (vRaw - vFilt);
+        }
+        v = vFilt;
+
+        if (iRaw < 0.05f) {
+          emaIInit = false;
+          i = 0.0f; p = 0.0f; s = 0.0f; fp = 0.0f; q = 0.0f;
+        } else {
+          bool saltoI = !emaIInit || (fabsf(iRaw - iFilt) > (0.15f * iFilt)) || (fabsf(pRaw - pFilt) > (0.15f * fabsf(pFilt) + 5.0f));
+          if (saltoI) {
+            iFilt = iRaw;
+            pFilt = pRaw;
+            emaIInit = true;
+          } else {
+            iFilt += EMA_ALPHA * (iRaw - iFilt);
+            pFilt += EMA_ALPHA * (pRaw - pFilt);
+          }
+          i = iFilt;
+          p = pFilt;
+          s = v * i;
+          float diffSq = (s * s) - (p * p);
+          q = (diffSq > 0.0f) ? sqrtf(diffSq) : 0.0f;
+          fp = (s > 0.0f) ? (p / s) : 0.0f;
+          if (fp > 1.0f) fp = 1.0f;
+          if (fp < -1.0f) fp = -1.0f;
+        }
       }
     }
     // ==============================================================

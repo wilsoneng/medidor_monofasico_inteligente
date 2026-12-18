@@ -41,3 +41,21 @@
 - `PHASECAL = -5.3`
 
 **Resultado:** Leituras aprovadas em bancada.
+
+---
+
+## Alteração #3 — Backup, `analogReadMilliVolts()` e suavização EMA (pós-divisor 10k/10k)
+
+**Data:** 2026-12-18  
+**Backup salvo em:** `medidor_monofasico_completo_final_esp_04_backup_antes_ema_mv/`  
+**Referência residencial registrada:** Tensão `200 V`, Corrente `3,17 A` (divisor resistivo `10 kΩ / 10 kΩ` no `GPIO 34`).  
+
+### O que foi alterado
+- `EmonLibESP32.cpp`: substituído `analogRead()` por `readCalibratedCounts()` baseado em `analogReadMilliVolts() * (ADC_COUNTS / 3300.0)` (calibração de fábrica eFuse do ESP32, mantendo a mesma escala interna `0–4095`).
+- `medidor_monofasico_completo_final_esp_04.ino`: adicionada média móvel exponencial (`EMA_ALPHA = 0.30f`) em `V`, `I` e `P` com reset instantâneo em degraus `> 15%` (ou perda de sinal/carga) e recálculo consistente de `S`, `Q` e `FP` a partir dos valores filtrados.
+
+### Resultado final aprovado (2026-12-18)
+- `V_CAL = 551.0`
+- `I_CAL = 4.70`
+- `PHASECAL = -5.3`
+- Leituras estáveis e aprovadas em bancada (`200 V`, `3,17 A`).
