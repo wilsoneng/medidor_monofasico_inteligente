@@ -208,3 +208,13 @@
 **Data:** 2026-11-18  
 **Referência (bancada / fonte externa 5 V):** `V_CAL = 1612.5`, `I_CAL = 4.67`, `PHASECAL = -5.9`.  
 **Resultado:** Leituras de tensão, corrente, potências e fator de potência aprovadas em bancada.
+
+---
+
+## Atualização — `analogReadMilliVolts()` + suavização EMA (padrão validado no ESP 04)
+
+**Data:** 2026-12-18  
+**O que foi aplicado:**
+- `EmonLibESP32.cpp`: leitura via `readCalibratedCounts()` com `analogReadMilliVolts() * (ADC_COUNTS / 3300.0)` (calibração de fábrica eFuse).
+- `medidor_monofasico_completo_final_esp_01.ino`: filtro EMA (`EMA_ALPHA = 0.30f`) em `V`, `I` e `P` com reset imediato em degraus `> 15%` e recálculo consistente de `S`, `Q` e `FP`.
+- Mantidas as constantes `V_CAL`, `I_CAL` e `PHASECAL` atuais para calibração posterior em bancada.

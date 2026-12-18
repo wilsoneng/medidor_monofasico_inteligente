@@ -1,5 +1,10 @@
 #include "EmonLibESP32.h"
 
+// Converte leitura calibrada de fabrica (eFuse, mV) para escala equivalente de 12 bits (0-4095)
+static inline double readCalibratedCounts(unsigned int pin) {
+  return (double)analogReadMilliVolts(pin) * (ADC_COUNTS / 3300.0);
+}
+
 void EnergyMonitorESP32::voltage(unsigned int _inPinV, double _VCAL, double _PHASECAL) {
   inPinV = _inPinV;
   VCAL = _VCAL;
@@ -22,8 +27,8 @@ void EnergyMonitorESP32::initOffsetsIfNeeded() {
   double sumI = 0.0;
   unsigned long n = 0;
   while (millis() - t0 < 20) {
-    sumV += analogRead(inPinV);
-    sumI += analogRead(inPinI);
+    sumV += readCalibratedCounts(inPinV);
+    sumI += readCalibratedCounts(inPinI);
     n++;
   }
   if (n > 0) {
@@ -57,7 +62,7 @@ void EnergyMonitorESP32::calcVI(unsigned int crossings, unsigned int timeout) {
   unsigned long start = millis();
   int startV = (int)baseV;
   while (true) {
-    startV = analogRead(inPinV);
+    startV = (int)readCalibratedCounts(inPinV);
     if (abs(startV - (int)baseV) <= 150) {
       break;
     }
@@ -84,11 +89,11 @@ void EnergyMonitorESP32::calcVI(unsigned int crossings, unsigned int timeout) {
   while ((crossCount < crossings) && ((millis() - start) < timeout)) {
     numberOfSamples++;
 
-    int sampleV = analogRead(inPinV);
-    int sampleI = analogRead(inPinI);
+    double sampleV = readCalibratedCounts(inPinV);
+    double sampleI = readCalibratedCounts(inPinI);
 
-    double rawDV = (double)sampleV - baseV;
-    double rawDI = (double)sampleI - baseI;
+    double rawDV = sampleV - baseV;
+    double rawDI = sampleI - baseI;
     sumRawDV += rawDV;
     sumRawDI += rawDI;
 
@@ -218,7 +223,7 @@ double EnergyMonitorESP32::calcIrms(unsigned int Number_of_Samples) {
   double baseI = offsetI;
   double sumDI = 0.0, sumDI2 = 0.0;
   for (unsigned int n = 0; n < Number_of_Samples; n++) {
-    double di = (double)analogRead(inPinI) - baseI;
+    double di = readCalibratedCounts(inPinI) - baseI;
     sumDI += di;
     sumDI2 += di * di;
   }

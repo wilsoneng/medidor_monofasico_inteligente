@@ -103,3 +103,13 @@
 * **Validação final:** Aprovado pelo usuário em bancada com a fonte definitiva de 5 V junto ao medidor-calibrador (`esp_03` finalizado e integrado à `main`).
 
 
+
+---
+
+## Atualização — `analogReadMilliVolts()` + suavização EMA (padrão validado no ESP 04)
+
+**Data:** 2026-12-18  
+**O que foi aplicado:**
+- `EmonLibESP32.cpp`: leitura via `readCalibratedCounts()` com `analogReadMilliVolts() * (ADC_COUNTS / 3300.0)` (calibração de fábrica eFuse).
+- `medidor_monofasico_completo_final_esp_03.ino`: filtro EMA (`EMA_ALPHA = 0.30f`) em `V`, `I` e `P` com reset imediato em degraus `> 15%` e recálculo consistente de `S`, `Q` e `FP`.
+- Mantidas as constantes `V_CAL`, `I_CAL` e `PHASECAL` atuais para calibração posterior em bancada.
